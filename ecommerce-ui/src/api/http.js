@@ -1,44 +1,65 @@
+  /**
+   * @param {string} message
+   * @param {{ status?: number, errors?: any }} options
+   */
 const TIMEOUT_MS = 5000;
 
 export class ApiError extends Error {
-    constructor(message, {status = 0, error = null} = {}) {
-        super(message);
-        this.name   = 'ApiError';
-        this.status = status;
-        this.error  = error;
-    }
+  /**
+   * @param {string} message
+   * @param {{ status?: number, errors?: any }} options
+   */
+  constructor(message, { status = 0, errors = null } = {}) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.errors = errors;
+  }
 }
 
-export async function request(baseUrl, path, { method = 'GET', body}={}) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+/**
+ * @param {string} baseUrl
+ * @param {string} path
+ * @param {{ method?: string, body?: any }} options
+ */
 
-    try{
-        const response = await fetch (`${baseUrl}${path}`, {
-            method,
-            headers: {
-                Accept: 'application/json',
-                ...(body ? {'Content-type': 'application/json'} : {}),
-            },
-            body: body ? JSON.stringify(body) : underfined,
-            signal: controller.signal
-        });
+export async function request(baseUrl, path, { method = 'GET', body } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
-        const playload = await response.json().catch(() => null)
+  try {
+    const response = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers: {
+        Accept: 'application/json',
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+    });
 
-        if (!response.ok){
-            throw new ApiError(playload?.message ?? `Permintaan gagal (${response.status})`, {
-                status: response.status,
-                errors: playload?.errors ?? null
-            });
-        }
+    const payload = await response.json().catch(() => null);
 
-        return playload
-    } catch (error) {
-        if(error instanceof ApiError) throw error
-        if (error.name === 'AbortError') throw new ApiError('Server terlalu lama menjawab')
-            throw new ApiError ('Tidak dapat terhubung ke server')
-    }finally{
-        clearTimeout(timer)
+    if (!response.ok) {
+      throw new ApiError(
+        payload?.message ?? `Permintaan gagal (${response.status})`,
+        {
+          status: response.status,
+          errors: payload?.errors ?? null,
+        },
+      );
     }
+
+    return payload;
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+
+    if (error.name === 'AbortError') {
+      throw new ApiError('Server terlalu lama menjawab');
+    }
+
+    throw new ApiError('Tidak dapat terhubung ke server');
+  } finally {
+    clearTimeout(timer);
+  }
 }
