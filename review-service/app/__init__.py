@@ -18,6 +18,17 @@ def create_app():
     init_db()
     app.register_blueprint(review_bp)
 
+    @app.after_request
+    def add_cors_headers(response):
+        response.headers["Access-Control-Allow-Origin"] = "*"
+        response.headers["Access-Control-Allow-Methods"] = (
+            "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+        )
+        response.headers["Access-Control-Allow-Headers"] = (
+            "Content-Type, Authorization"
+        )
+        return response
+
     @app.get("/health")
     def health():
         return jsonify({"status": "ok", "service": "review-service"})

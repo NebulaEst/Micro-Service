@@ -3,15 +3,16 @@ import { Link, useParams } from 'react-router-dom';
 import { getProductDetail } from '../api/aggregate';
 import { addToCart } from '../api/cartApi';
 import AsyncView from '../components/AsyncView';
+import ProductArtwork from '../components/ProductArtwork';
 import ReviewForm from '../components/ReviewForm';
 import StarRating from '../components/StarRating';
 import { useAsync } from '../hooks/useAsync';
 import { describeError, formatRupiah } from '../utils/format';
 
 /**
- * @param {{ userId: number }} props
+ * @param {{ userId: number, onCartChange: () => void }} props
  */
-export default function ProductDetailPage({ userId }) {
+export default function ProductDetailPage({ userId, onCartChange }) {
   const { id } = useParams();
   const productId = /** @type {string} */ (id);
 
@@ -30,6 +31,7 @@ export default function ProductDetailPage({ userId }) {
 
     try {
       await addToCart(userId, Number(productId), amount);
+      onCartChange();
 
       setCartMessage({
         type: 'success',
@@ -51,9 +53,9 @@ export default function ProductDetailPage({ userId }) {
   }
 
   return (
-    <section>
-      <Link to="/">
-        &larr; Kembali ke daftar produk
+    <section className="detail-page">
+      <Link to="/" className="back-link">
+        &larr; Kembali ke produk
       </Link>
 
       <AsyncView
@@ -62,90 +64,102 @@ export default function ProductDetailPage({ userId }) {
         onRetry={reload}
       >
         {data && (
-          <>
-            <h1>{data.product.name}</h1>
-            <p>{data.product.description}</p>
-
-            <p className="price">
-              {formatRupiah(data.product.price)}
-            </p>
-
-            <p className="muted">
-              Stok: {data.product.stock}
-            </p>
-
-            {data.reviews && (
-              <StarRating
-                average={data.reviews.summary.average_rating}
-                total={data.reviews.summary.total_reviews}
-              />
-            )}
-
-            <div className="actions">
-              <input
-                type="number"
-                min="1"
-                value={quantity}
-                aria-label="Jumlah"
-                onChange={handleQuantityChange}
-              />
-
-              <button type="button" onClick={handleAddToCart}>
-                Masukkan ke keranjang
-              </button>
-            </div>
-
-            {cartMessage && (
-              <p className={`alert alert-${cartMessage.type}`}>
-                {cartMessage.text}
-              </p>
-            )}
-
-            <h2>Review</h2>
-
-            {data.reviews ? (
-              <ul className="reviews">
-                {data.reviews.reviews.map((/** @type {{id: string | number, rating: number, comment: string | null, user_id: number, created_at: string}} */ review) => (
-                  <li key={review.id}>
-                    <StarRating
-                      average={review.rating}
-                      total={1}
-                      compact
-                    />
-
-                    <p>
-                      {review.comment || (
-                        <em className="muted">
-                          Tanpa komentar
-                        </em>
-                      )}
-                    </p>
-
-                    <small className="muted">
-                      User {review.user_id},{' '}
-                      {new Date(review.created_at).toLocaleDateString('id-ID')}
-                    </small>
-                  </li>
-                ))}
-
-                {data.reviews.reviews.length === 0 && (
-                  <li className="muted">
-                    Belum ada review.
-                  </li>
+          <div className="detail-content">
+            <article className="detail-product">
+              <div className="detail-artwork">
+                <ProductArtwork product={data.product} />
+              </div>
+              <div className="detail-info">
+                <span className="section-kicker">TechVerse essentials</span>
+                <h1>{data.product.name}</h1>
+                {data.reviews?.summary && (
+                  <StarRating
+                    average={data.reviews.summary.average_rating}
+                    total={data.reviews.summary.total_reviews}
+                  />
                 )}
-              </ul>
-            ) : (
-              <p className="alert alert-error">
-                Review tidak dapat dimuat saat ini.
-              </p>
-            )}
+                <p className="detail-description">
+                  {data.product.description || 'Temukan pengalaman baru dengan teknologi pilihan yang dirancang untuk menemani keseharianmu.'}
+                </p>
+                <p className="price detail-price">
+                  {formatRupiah(data.product.price)}
+                </p>
+                <p className="detail-stock">
+                  <span className="stock-dot" />
+                  {data.product.stock > 0 ? `Tersedia · ${data.product.stock} stok` : 'Stok habis'}
+                </p>
+                <div className="actions">
+                  <input
+                    type="number"
+                    min="1"
+                    max={data.product.stock || undefined}
+                    value={quantity}
+                    aria-label="Jumlah"
+                    onChange={handleQuantityChange}
+                  />
+                  <button
+                    type="button"
+                    className="button button-red"
+                    onClick={handleAddToCart}
+                    disabled={data.product.stock <= 0}
+                  >
+                    Tambah ke keranjang
+                  </button>
+                </div>
+                {cartMessage && (
+                  <p className={`alert alert-${cartMessage.type}`}>
+                    {cartMessage.text}
+                  </p>
+                )}
+                <div className="detail-promise">
+                  <span>✓ Produk pilihan</span>
+                  <span>✓ Pengiriman aman</span>
+                </div>
+              </div>
+            </article>
 
-            <ReviewForm
-              productId={Number(productId)}
-              userId={userId}
-              onCreated={reload}
-            />
-          </>
+            <section className="detail-reviews">
+              <div className="section-heading">
+                <div>
+                  <span className="section-kicker">Cerita pelanggan</span>
+                  <h2>Ulasan produk</h2>
+                </div>
+              </div>
+
+              {data.reviews ? (
+                data.reviews.reviews.length > 0 ? (
+                  <ul className="reviews">
+                    {data.reviews.reviews.map((/** @type {{id: string | number, rating: number, comment: string | null, user_id: number, created_at: string}} */ review) => (
+                      <li key={review.id}>
+                        <div className="review-row">
+                          <StarRating average={review.rating} total={1} compact />
+                          <small>User {review.user_id}</small>
+                        </div>
+                        <p>
+                          {review.comment || <em>Tanpa komentar</em>}
+                        </p>
+                        <small className="muted">
+                          {new Date(review.created_at).toLocaleDateString('id-ID')}
+                        </small>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="muted">Belum ada review. Jadilah yang pertama memberi ulasan.</p>
+                )
+              ) : (
+                <p className="alert alert-error">
+                  Review tidak dapat dimuat saat ini.
+                </p>
+              )}
+
+              <ReviewForm
+                productId={Number(productId)}
+                userId={userId}
+                onCreated={reload}
+              />
+            </section>
+          </div>
         )}
       </AsyncView>
     </section>

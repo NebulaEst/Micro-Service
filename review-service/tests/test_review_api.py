@@ -38,6 +38,21 @@ class ReviewApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json, {"status": "ok", "service": "review-service"})
 
+    def test_review_endpoint_allows_browser_cors_preflight(self):
+        response = self.client.options(
+            "/reviews",
+            headers={
+                "Origin": "http://localhost:5173",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "content-type",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["Access-Control-Allow-Origin"], "*")
+        self.assertIn("POST", response.headers["Access-Control-Allow-Methods"])
+        self.assertIn("Content-Type", response.headers["Access-Control-Allow-Headers"])
+
     def test_list_reviews_with_summary(self):
         expected = {
             "product_id": 1,
@@ -52,6 +67,7 @@ class ReviewApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json["data"], expected)
+        self.assertEqual(response.headers["Access-Control-Allow-Origin"], "*")
         get_reviews.assert_called_once_with(1)
 
     def test_list_reviews_rejects_nonpositive_product_id(self):
