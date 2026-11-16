@@ -1,29 +1,41 @@
-﻿import { NavLink } from 'react-router-dom';
+import { NavLink } from 'react-router-dom';
 
+const USERS = [1, 2, 3, 4, 5];
+
+/**
+ * @param {{
+ *   userId: number,
+ *   onUserChange: (value: number) => void
+ * }} props
+ */
 export default function Navbar({ userId, onUserChange }) {
-  return (
-    <header className="topbar">
-      <div className="brand-group">
-        <NavLink to="/" className="brand">
-          Nebula Store
-        </NavLink>
-      </div>
+  /**
+   * @param {import('react').ChangeEvent<HTMLSelectElement>} event
+   */
+  function handleUserChange(event) {
+    onUserChange(Number(event.target.value));
+  }
 
-      <nav className="main-nav" aria-label="Navigasi utama">
-        <NavLink to="/" end className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+  return (
+    <header className="navbar">
+      <nav>
+        <strong>Toko Online</strong>
+
+        <NavLink to="/" end>
           Produk
         </NavLink>
-        <NavLink to="/cart" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+
+        <NavLink to="/cart">
           Keranjang
         </NavLink>
       </nav>
 
-      <label className="user-picker">
-        User
-        <select value={userId} onChange={(event) => onUserChange(Number(event.target.value))}>
-          {[1, 2, 3, 4, 5].map((value) => (
-            <option key={value} value={value}>
-              User {value}
+      <label className="user">
+        User ID
+        <select value={userId} onChange={handleUserChange}>
+          {USERS.map((id) => (
+            <option key={id} value={id}>
+              User {id}
             </option>
           ))}
         </select>

@@ -1,30 +1,44 @@
-﻿import { Link } from 'react-router-dom';
-import StarRating from './StarRating';
+import { Link } from 'react-router-dom';
 import { formatRupiah } from '../utils/format';
+import StarRating from './StarRating';
 
+/**
+ * Menampilkan satu kartu produk.
+ *
+ * @param {{
+ *   product: {
+ *     id: string|number,
+ *     name: string,
+ *     price: string|number,
+ *     stock: number,
+ *     rating: {
+ *       average_rating: number,
+ *       total_reviews: number
+ *     } | null
+ *   }
+ * }} props
+ */
 export default function ProductCard({ product }) {
-  const { id, name, price, stock, image, rating } = product;
+  const { id, name, price, stock, rating } = product;
 
   return (
-    <article className="card product-card">
-      <div className="product-thumb">
-        {image ? <img src={`data:image/png;base64,${image}`} alt={name} /> : null}
-      </div>
+    <article className="card">
+      <h3>
+        <Link to={`/products/${id}`}>{name}</Link>
+      </h3>
 
-      <div className="card-body">
-        <h3>
-          <Link to={`/products/${id}`}>{name}</Link>
-        </h3>
+      <p className="price">{formatRupiah(price)}</p>
 
-        <p className="price">{formatRupiah(price)}</p>
-        <p className="muted">Stok: {stock}</p>
+      <p className="muted">Stok: {stock}</p>
 
-        {rating ? (
-          <StarRating average={rating.average_rating ?? 0} total={rating.total_reviews ?? 0} />
-        ) : (
-          <span className="muted">Rating tidak tersedia</span>
-        )}
-      </div>
+      {rating ? (
+        <StarRating
+          average={rating.average_rating}
+          total={rating.total_reviews}
+        />
+      ) : (
+        <span className="muted">Rating tidak tersedia</span>
+      )}
     </article>
   );
 }

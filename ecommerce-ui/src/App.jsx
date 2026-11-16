@@ -1,29 +1,54 @@
-﻿import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { useState } from 'react';
+import { Route, Routes } from 'react-router-dom';
 import Navbar from './components/Navbar';
-import ProductListPage from './pages/ProductListPage';
-import ProductDetailPage from './pages/ProductDetailPage';
 import CartPage from './pages/CartPage';
+import ProductDetailPage from './pages/ProductDetailPage';
+import ProductListPage from './pages/ProductListPage';
 
-function App() {
-  const [userId, setUserId] = useState(1);
+export default function App() {
+  // User aktif disimpan di localStorage agar tidak kembali ke 1
+  // saat halaman dimuat ulang.
+  const [userId, setUserId] = useState(
+    () => Number(localStorage.getItem('userId')) || 1
+  );
+/**
+ * @param {number} value
+ */
+function changeUser(value) {
+    setUserId(value);
+    localStorage.setItem('userId', String(value));
+  }
 
   return (
-    <BrowserRouter>
-      <div className="app-shell">
-        <Navbar userId={userId} onUserChange={setUserId} />
+    <>
+      <Navbar
+        userId={userId}
+        onUserChange={changeUser}
+      />
 
-        <main className="page-shell">
-          <Routes>
-            <Route path="/" element={<ProductListPage userId={userId} />} />
-            <Route path="/products/:productId" element={<ProductDetailPage userId={userId} />} />
-            <Route path="/cart" element={<CartPage userId={userId} />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </main>
-      </div>
-    </BrowserRouter>
+      <main className="container">
+        <Routes>
+          <Route
+            path="/"
+            element={<ProductListPage />}
+          />
+
+          <Route
+            path="/products/:id"
+            element={<ProductDetailPage userId={userId} />}
+          />
+
+          <Route
+            path="/cart"
+            element={<CartPage userId={userId} />}
+          />
+
+          <Route
+            path="*"
+            element={<p>Halaman tidak ditemukan.</p>}
+          />
+        </Routes>
+      </main>
+    </>
   );
 }
-
-export default App;

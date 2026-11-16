@@ -1,115 +1,165 @@
-﻿import { useState } from 'react';
-import AsyncView from '../components/AsyncView';
+import { useState } from 'react';
 import { getCartDetail } from '../api/aggregate';
-import { clearCart, removeCartItem, updateCartItem } from '../api/cartApi';
+import {
+  clearCart,
+  removeCartItem,
+  updateCartItem,
+} from '../api/cartApi';
+import AsyncView from '../components/AsyncView';
 import { useAsync } from '../hooks/useAsync';
-import { formatRupiah } from '../utils/format';
+import { describeError, formatRupiah } from '../utils/format';
 
+/**
+ * @typedef {{
+ *   id: string | number,
+ *   quantity: number,
+ *   product: {
+ *     name: string,
+ *     price: string | number
+ *   } | null
+ * }} CartItem
+ */
+
+/**
+ * @param {{ userId: number }} props
+ */
 export default function CartPage({ userId }) {
-  const { loading, data, error, reload } = useAsync(() => getCartDetail(userId), [userId]);
-  const [busyItemId, setBusyItemId] = useState(null);
+  const { loading, data, error, reload } = useAsync(
+    () => getCartDetail(userId),
+    [userId]
+  );
 
-  async function handleQuantityChange(itemId, quantity) {
-    if (quantity <= 0) {
-      await handleRemove(itemId);
-      return;
-    }
+  const [actionError, setActionError] = useState(null);
 
-    setBusyItemId(itemId);
+  /**
+   * @param {() => Promise<unknown>} action
+   */
+  async function run(action) {
+    setActionError(null);
+
     try {
-      await updateCartItem(itemId, quantity);
+      await action();
       reload();
-    } finally {
-      setBusyItemId(null);
+    } catch (err) {
+      setActionError(err);
     }
   }
-
-  async function handleRemove(itemId) {
-    setBusyItemId(itemId);
-    try {
-      await removeCartItem(itemId);
-      reload();
-    } finally {
-      setBusyItemId(null);
-    }
-  }
-
-  async function handleClear() {
-    await clearCart(userId);
-    reload();
-  }
-
-  const items = data?.items ?? [];
-  const totalPrice = data?.totalPrice ?? 0;
 
   return (
-    <AsyncView loading={loading} error={error} onRetry={reload}>
-      <section className="page-section">
-        <div className="section-header">
-          <div>
-            <p className="eyebrow">Keranjang</p>
-            <h1>Belanjaan saya</h1>
-          </div>
+    <section>
+      <h1>Keranjang user {userId}</h1>
 
-          {items.length > 0 ? (
-            <button type="button" className="secondary-btn" onClick={handleClear}>
-              Kosongkan keranjang
-            </button>
-          ) : null}
-        </div>
+      {actionError && (
+        <p className="alert alert-error">
+          {describeError(actionError)}
+        </p>
+      )}
 
-        {items.length === 0 ? (
-          <div className="empty-state">Keranjang masih kosong.</div>
-        ) : (
-          <div className="cart-layout">
-            <div className="cart-list">
-              {items.map((item) => (
-                <div key={item.id} className="card cart-item">
-                  <div className="cart-product-meta">
-                    <div className="cart-thumb">
-                      {item.product?.image ? (
-                        <img src={`data:image/png;base64,${item.product.image}`} alt={item.product?.name} />
-                      ) : null}
-                    </div>
+      <AsyncView
+        loading={loading}
+        error={error}
+        onRetry={reload}
+      >
+        {data && data.items.length === 0 && (
+          <p className="muted">Keranjang kosong.</p>
+        )}
 
-                    <div>
-                      <h3>{item.product?.name ?? 'Produk dihapus'}</h3>
-                      <p className="muted">{item.product ? formatRupiah(item.product.price) : 'Produk tidak tersedia'}</p>
-                    </div>
-                  </div>
+        {data && data.items.length > 0 && (
+          <>
+            <table>
+              <thead>
+                <tr>
+                  <th>Produk</th>
+                  <th>Harga</th>
+                  <th>Jumlah</th>
+                  <th>Subtotal</th>
+                  <th></th>
+                </tr>
+              </thead>
 
-                  <div className="cart-actions">
-                    <div className="qty-control">
-                      <button type="button" onClick={() => handleQuantityChange(item.id, item.quantity - 1)} disabled={busyItemId === item.id}>
-                        −
+              <tbody>
+                {data.items.map((/** @type {CartItem} */ item) => (
+                  <tr key={item.id}>
+                    <td>
+                      {item.product
+                        ? item.product.name
+                        : <em>Produk tidak tersedia</em>}
+                    </td>
+
+                    <td>
+                      {item.product
+                        ? formatRupiah(item.product.price)
+                        : '-'}
+                    </td>
+
+                    <td>
+                      <button
+                        type="button"
+                        aria-label="Kurangi"
+                        disabled={item.quantity <= 1}
+                        onClick={() =>
+                          run(() =>
+                            updateCartItem(item.id, item.quantity - 1)
+                          )
+                        }
+                      >
+                        -
                       </button>
-                      <span>{item.quantity}</span>
-                      <button type="button" onClick={() => handleQuantityChange(item.id, item.quantity + 1)} disabled={busyItemId === item.id}>
+
+                      <span className="qty">
+                        {item.quantity}
+                      </span>
+
+                      <button
+                        type="button"
+                        aria-label="Tambah"
+                        onClick={() =>
+                          run(() =>
+                            updateCartItem(item.id, item.quantity + 1)
+                          )
+                        }
+                      >
                         +
                       </button>
-                    </div>
+                    </td>
 
-                    <button type="button" className="secondary-btn" onClick={() => handleRemove(item.id)} disabled={busyItemId === item.id}>
-                      Hapus
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
+                    <td>
+                      {item.product
+                        ? formatRupiah(
+                            Number(item.product.price) * item.quantity
+                          )
+                        : '-'}
+                    </td>
 
-            <aside className="summary-card">
-              <h2>Ringkasan belanja</h2>
-              <div className="summary-line">
-                <span>Subtotal</span>
-                <strong>{formatRupiah(totalPrice)}</strong>
-              </div>
-              <button type="button" className="primary-btn wide-btn">
-                Checkout
-              </button>
-            </aside>
-          </div>
+                    <td>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          run(() => removeCartItem(item.id))
+                        }
+                      >
+                        Hapus
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <p className="total">
+              Total:{' '}
+              <strong>{formatRupiah(data.totalPrice)}</strong>
+            </p>
+
+            <button
+              type="button"
+              onClick={() => run(() => clearCart(userId))}
+            >
+              Kosongkan keranjang
+            </button>
+          </>
         )}
-      </section>
-    </AsyncView>
+      </AsyncView>
+    </section>
   );
 }

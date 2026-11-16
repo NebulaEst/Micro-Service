@@ -1,10 +1,26 @@
-﻿import { request } from './http';
+import { request } from './http';
 
 const BASE_URL = import.meta.env.VITE_REVIEW_URL;
 
-export const getProductReviews = (productId) =>
-  request(BASE_URL, `/reviews/product/${productId}`).then((res) => res?.data ?? { reviews: [], summary: null });
+/**
+ * @param {{ data: any }} response
+ */
+const unwrapData = (response) => response.data;
 
+/**
+ * @param {string|number} productId
+ */
+export const getProductReviews = (productId) =>
+  request(BASE_URL, `/reviews/product/${productId}`).then(unwrapData);
+
+/**
+ * @param {{
+ *   productId: string|number,
+ *   userId: string|number,
+ *   rating: number,
+ *   comment: string
+ * }} review
+ */
 export const createReview = ({ productId, userId, rating, comment }) =>
   request(BASE_URL, '/reviews', {
     method: 'POST',
@@ -14,4 +30,4 @@ export const createReview = ({ productId, userId, rating, comment }) =>
       rating,
       comment,
     },
-  }).then((res) => res?.data ?? null);
+  }).then(unwrapData);

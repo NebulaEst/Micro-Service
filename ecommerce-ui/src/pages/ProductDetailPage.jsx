@@ -1,101 +1,153 @@
-﻿import { Link, useParams } from 'react-router-dom';
 import { useState } from 'react';
-import { addToCart } from '../api/cartApi';
+import { Link, useParams } from 'react-router-dom';
 import { getProductDetail } from '../api/aggregate';
+import { addToCart } from '../api/cartApi';
 import AsyncView from '../components/AsyncView';
 import ReviewForm from '../components/ReviewForm';
 import StarRating from '../components/StarRating';
 import { useAsync } from '../hooks/useAsync';
 import { describeError, formatRupiah } from '../utils/format';
 
+/**
+ * @param {{ userId: number }} props
+ */
 export default function ProductDetailPage({ userId }) {
-  const { productId } = useParams();
-  const [adding, setAdding] = useState(false);
-  const [addMessage, setAddMessage] = useState('');
+  const { id } = useParams();
+  const productId = /** @type {string} */ (id);
 
-  const { loading, data, error, reload } = useAsync(() => getProductDetail(productId), [productId]);
+  const { loading, data, error, reload } = useAsync(
+    () => getProductDetail(productId),
+    [productId]
+  );
+
+  const [quantity, setQuantity] = useState('1');
+
+  /** @type {[{type: 'success' | 'error', text: string} | null, (value: {type: 'success' | 'error', text: string} | null) => void]} */
+  const [cartMessage, setCartMessage] = useState(null);
 
   async function handleAddToCart() {
-    setAdding(true);
-    setAddMessage('');
+    const amount = Math.max(1, Number(quantity) || 1);
 
     try {
-      await addToCart(userId, Number(productId), 1);
-      setAddMessage('Produk berhasil ditambahkan ke keranjang.');
+      await addToCart(userId, Number(productId), amount);
+
+      setCartMessage({
+        type: 'success',
+        text: 'Produk masuk ke keranjang.',
+      });
     } catch (err) {
-      setAddMessage(describeError(err));
-    } finally {
-      setAdding(false);
+      setCartMessage({
+        type: 'error',
+        text: describeError(err),
+      });
     }
   }
 
+  /**
+   * @param {import('react').ChangeEvent<HTMLInputElement>} event
+   */
+  function handleQuantityChange(event) {
+    setQuantity(event.target.value);
+  }
+
   return (
-    <AsyncView loading={loading} error={error} onRetry={reload}>
-      {data ? (
-        <section className="page-section">
-          <div className="detail-layout">
-            <div className="card product-hero">
-              <div className="product-image-large">
-                {data.product?.image ? (
-                  <img src={`data:image/png;base64,${data.product.image}`} alt={data.product.name} />
-                ) : null}
-              </div>
+    <section>
+      <Link to="/">
+        &larr; Kembali ke daftar produk
+      </Link>
 
-              <div className="detail-body">
-                <div className="product-header-row">
-                  <div>
-                    <p className="eyebrow">Detail produk</p>
-                    <h1>{data.product?.name}</h1>
-                  </div>
-                  <Link className="secondary-btn" to="/">
-                    Kembali
-                  </Link>
-                </div>
+      <AsyncView
+        loading={loading}
+        error={error}
+        onRetry={reload}
+      >
+        {data && (
+          <>
+            <h1>{data.product.name}</h1>
+            <p>{data.product.description}</p>
 
-                <p className="price large-price">{formatRupiah(data.product?.price)}</p>
+            <p className="price">
+              {formatRupiah(data.product.price)}
+            </p>
 
-                <div className="meta-row">
-                  <span className="badge">Stok: {data.product?.stock}</span>
-                  {data.product?.rating ? <StarRating average={data.product.rating.average_rating ?? 0} total={data.product.rating.total_reviews ?? 0} /> : null}
-                </div>
+            <p className="muted">
+              Stok: {data.product.stock}
+            </p>
 
-                <p>{data.product?.description || 'Tidak ada deskripsi produk.'}</p>
+            {data.reviews && (
+              <StarRating
+                average={data.reviews.summary.average_rating}
+                total={data.reviews.summary.total_reviews}
+              />
+            )}
 
-                <div className="action-row">
-                  <button type="button" className="primary-btn" onClick={handleAddToCart} disabled={adding}>
-                    {adding ? 'Menambahkan...' : 'Tambah ke keranjang'}
-                  </button>
-                </div>
+            <div className="actions">
+              <input
+                type="number"
+                min="1"
+                value={quantity}
+                aria-label="Jumlah"
+                onChange={handleQuantityChange}
+              />
 
-                {addMessage ? <p className="status-message">{addMessage}</p> : null}
-              </div>
+              <button type="button" onClick={handleAddToCart}>
+                Masukkan ke keranjang
+              </button>
             </div>
 
-            <div className="review-panel">
-              <ReviewForm productId={Number(productId)} userId={userId} onCreated={reload} />
-            </div>
-          </div>
+            {cartMessage && (
+              <p className={`alert alert-${cartMessage.type}`}>
+                {cartMessage.text}
+              </p>
+            )}
 
-          <div className="review-list-box">
-            <h2>Ulasan pelanggan</h2>
-            {data.reviews?.length ? (
-              <ul className="review-list">
-                {data.reviews.map((review) => (
-                  <li key={review.id} className="review-item">
-                    <div className="review-header">
-                      <strong>User {review.user_id}</strong>
-                      <StarRating average={review.rating} total={1} compact />
-                    </div>
-                    <p>{review.comment || 'Tidak ada komentar.'}</p>
+            <h2>Review</h2>
+
+            {data.reviews ? (
+              <ul className="reviews">
+                {data.reviews.reviews.map((/** @type {{id: string | number, rating: number, comment: string | null, user_id: number, created_at: string}} */ review) => (
+                  <li key={review.id}>
+                    <StarRating
+                      average={review.rating}
+                      total={1}
+                      compact
+                    />
+
+                    <p>
+                      {review.comment || (
+                        <em className="muted">
+                          Tanpa komentar
+                        </em>
+                      )}
+                    </p>
+
+                    <small className="muted">
+                      User {review.user_id},{' '}
+                      {new Date(review.created_at).toLocaleDateString('id-ID')}
+                    </small>
                   </li>
                 ))}
+
+                {data.reviews.reviews.length === 0 && (
+                  <li className="muted">
+                    Belum ada review.
+                  </li>
+                )}
               </ul>
             ) : (
-              <p className="empty-state">Belum ada review untuk produk ini.</p>
+              <p className="alert alert-error">
+                Review tidak dapat dimuat saat ini.
+              </p>
             )}
-          </div>
-        </section>
-      ) : null}
-    </AsyncView>
+
+            <ReviewForm
+              productId={Number(productId)}
+              userId={userId}
+              onCreated={reload}
+            />
+          </>
+        )}
+      </AsyncView>
+    </section>
   );
 }

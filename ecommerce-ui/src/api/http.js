@@ -1,6 +1,14 @@
-﻿const TIMEOUT_MS = 5000;
+  /**
+   * @param {string} message
+   * @param {{ status?: number, errors?: any }} options
+   */
+const TIMEOUT_MS = 5000;
 
 export class ApiError extends Error {
+  /**
+   * @param {string} message
+   * @param {{ status?: number, errors?: any }} options
+   */
   constructor(message, { status = 0, errors = null } = {}) {
     super(message);
     this.name = 'ApiError';
@@ -8,6 +16,12 @@ export class ApiError extends Error {
     this.errors = errors;
   }
 }
+
+/**
+ * @param {string} baseUrl
+ * @param {string} path
+ * @param {{ method?: string, body?: any }} options
+ */
 
 export async function request(baseUrl, path, { method = 'GET', body } = {}) {
   const controller = new AbortController();
@@ -18,28 +32,29 @@ export async function request(baseUrl, path, { method = 'GET', body } = {}) {
       method,
       headers: {
         Accept: 'application/json',
-        ...(body !== undefined && body !== null ? { 'Content-Type': 'application/json' } : {}),
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
-      body: body !== undefined && body !== null ? JSON.stringify(body) : undefined,
+      body: body ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
 
     const payload = await response.json().catch(() => null);
 
     if (!response.ok) {
-      throw new ApiError(payload?.message ?? `Permintaan gagal (${response.status})`, {
-        status: response.status,
-        errors: payload?.errors ?? null,
-      });
+      throw new ApiError(
+        payload?.message ?? `Permintaan gagal (${response.status})`,
+        {
+          status: response.status,
+          errors: payload?.errors ?? null,
+        },
+      );
     }
 
     return payload;
   } catch (error) {
-    if (error instanceof ApiError) {
-      throw error;
-    }
+    if (error instanceof ApiError) throw error;
 
-    if (error && error.name === 'AbortError') {
+    if (error.name === 'AbortError') {
       throw new ApiError('Server terlalu lama menjawab');
     }
 
