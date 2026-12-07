@@ -1,6 +1,8 @@
+from bson import ObjectId
+from gridfs.errors import NoFile
 from pymongo import DESCENDING, ReturnDocument
 
-from app.database import get_collection
+from app.database import get_collection, get_media_bucket
 
 
 def _serialize(document):
@@ -12,6 +14,14 @@ def _serialize(document):
         "user_id": document["user_id"],
         "rating": document["rating"],
         "comment": document["comment"],
+        "media": [
+            {
+                "id": str(media["file_id"]),
+                "type": media["type"],
+                "name": media["name"],
+            }
+            for media in document.get("media", [])
+        ],
         "created_at": document["created_at"].isoformat(),
         "updated_at": document["updated_at"].isoformat(),
     }
@@ -33,6 +43,32 @@ def insert(document):
     return find_by_id(result.inserted_id)
 
 
+def store_media(file_stream, filename, content_type):
+    file_id = get_media_bucket().upload_from_stream(
+        filename,
+        file_stream,
+        metadata={"content_type": content_type},
+    )
+    return {
+        "file_id": file_id,
+        "type": "video" if content_type.startswith("video/") else "image",
+        "name": filename,
+    }
+
+
+def delete_media_file(file_id):
+    get_media_bucket().delete(file_id)
+
+
+def find_media(file_id):
+    if not ObjectId.is_valid(file_id):
+        return None
+    try:
+        return get_media_bucket().open_download_stream(ObjectId(file_id))
+    except NoFile:
+        return None
+
+
 def update(object_id, fields):
     document = get_collection().find_one_and_update(
         {"_id": object_id},
@@ -43,6 +79,11 @@ def update(object_id, fields):
 
 
 def delete(object_id):
+    review = get_collection().find_one({"_id": object_id})
+    if review is None:
+        return False
+    for media in review.get("media", []):
+        get_media_bucket().delete(media["file_id"])
     return get_collection().delete_one({"_id": object_id}).deleted_count > 0
 
 

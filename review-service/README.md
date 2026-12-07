@@ -25,6 +25,7 @@ with Docker Compose first.
 | GET | `/health` | `200` health status |
 | GET | `/reviews/product/{product_id}` | `200` reviews and rating summary |
 | GET | `/reviews/{id}` | `200` one review |
+| GET | `/reviews/media/{id}` | `200` review photo or video |
 | POST | `/reviews` | `201` created review |
 | PUT | `/reviews/{id}` | `200` updated review |
 | DELETE | `/reviews/{id}` | `200` deletion confirmation |
@@ -34,6 +35,12 @@ Each review has an ObjectId string `id`, integer `product_id`, `user_id`, and
 timestamps. Each user can review a product once. Reviews are ordered newest
 first, and the product listing also returns `average_rating` and
 `total_reviews`.
+
+Reviews can include up to 10 photos (10 MB each) and one video (100 MB).
+Multipart uploads are stored in MongoDB GridFS; each review response includes
+media IDs and types. Use the gateway media endpoint to view attached files.
+The authenticated user ID is supplied by the gateway and overrides any user ID
+sent in an upload form.
 
 ### Validation and error behavior
 
@@ -56,6 +63,15 @@ curl http://localhost:3002/health
 curl -X POST http://localhost:3002/reviews \
   -H "Content-Type: application/json" \
   -d '{"product_id":1,"user_id":7,"rating":5,"comment":"Bagus dan sesuai deskripsi"}'
+
+# Multipart review with a photo; include an authenticated gateway token when
+# using the gateway endpoint.
+curl -X POST http://localhost:8080/reviews \
+  -H "Authorization: Bearer <token>" \
+  -F "product_id=1" \
+  -F "rating=5" \
+  -F "comment=Foto sesuai produk" \
+  -F "photos=@review.jpg"
 
 curl http://localhost:3002/reviews/product/1
 curl http://localhost:3002/reviews/665f1c2e9a1b2c3d4e5f6a7b

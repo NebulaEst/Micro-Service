@@ -6,8 +6,33 @@ const PRODUCT_IMAGES = {
   wearables: '/products/watch.jpg',
 };
 
+const CATALOG_PRODUCT_IMAGES = [
+  { match: 'lampu pintar', image: '/products/catalog/smart-bulb.svg' },
+  { match: 'kamera keamanan', image: '/products/catalog/security-camera.svg' },
+  { match: 'smart plug', image: '/products/catalog/smart-plug.svg' },
+  { match: 'sensor pintu', image: '/products/catalog/door-sensor.svg' },
+  { match: 'speaker asisten', image: '/products/catalog/smart-speaker.svg' },
+  { match: 'smartwatch', image: '/products/catalog/smartwatch.svg' },
+  { match: 'fitness band', image: '/products/catalog/fitness-band.svg' },
+  { match: 'smart ring', image: '/products/catalog/smart-ring.svg' },
+  { match: 'gps tracker', image: '/products/catalog/gps-tracker.svg' },
+  { match: 'smart scale', image: '/products/catalog/smart-scale.svg' },
+  { match: 'usb-c hub', image: '/products/catalog/usb-c-hub.svg' },
+  { match: 'stand laptop', image: '/products/catalog/laptop-stand.svg' },
+  { match: 'charger gan', image: '/products/catalog/gan-charger.svg' },
+  { match: 'keyboard mechanical', image: '/products/catalog/mechanical-keyboard.svg' },
+  { match: 'mouse wireless', image: '/products/catalog/wireless-mouse.svg' },
+];
+
 function getImageForProduct(product) {
   const searchText = `${product.name ?? ''} ${product.description ?? ''}`.toLowerCase();
+  const catalogImage = CATALOG_PRODUCT_IMAGES.find(({ match }) =>
+    searchText.includes(match)
+  );
+
+  if (catalogImage) {
+    return catalogImage.image;
+  }
 
   if (
     searchText.includes('epz01') ||
@@ -63,6 +88,14 @@ export function getProductImage(product) {
 export function getProductCategory(product) {
   const searchText = `${product.name ?? ''} ${product.description ?? ''}`.toLowerCase();
 
+  if (searchText.includes('smart home')) {
+    return 'Smart Home';
+  }
+
+  if (searchText.includes('wearable')) {
+    return 'Wearables';
+  }
+
   if (
     searchText.includes('audio') ||
     searchText.includes('ear') ||
@@ -74,7 +107,7 @@ export function getProductCategory(product) {
     return 'Audio';
   }
 
-  if (searchText.includes('watch') || searchText.includes('wearable')) {
+  if (searchText.includes('watch')) {
     return 'Wearables';
   }
 

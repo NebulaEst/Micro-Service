@@ -7,6 +7,8 @@ services:
       - "8080:8080"
     environment:
       PORT: 8080
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the shell environment}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
       PRODUCT_URL: http://product-service:3000
       CART_URL: http://cart-service:3001
       REVIEW_URL: http://review-service:3002
@@ -25,8 +27,6 @@ services:
     build:
       context: ./review-service
       dockerfile: Dockerfile
-    ports:
-      - "3002:3002"
     environment:
       HOST: 0.0.0.0
       PORT: 3002
@@ -55,8 +55,6 @@ services:
     environment:
       MONGO_INITDB_ROOT_USERNAME: appuser
       MONGO_INITDB_ROOT_PASSWORD: apppassword
-    ports:
-      - "27017:27017"
     volumes:
       - review-db-data:/data/db
     healthcheck:
@@ -74,8 +72,6 @@ services:
       dockerfile: Dockerfile
     env_file:
       - ./cart-service/.env
-    ports:
-      - "3001:3001"
     environment:
       APP_ENV: production
       APP_DEBUG: "false"
@@ -106,8 +102,6 @@ services:
       POSTGRES_DB: cartdb
       POSTGRES_USER: appuser
       POSTGRES_PASSWORD: apppassword
-    ports:
-      - "5432:5432"
     volumes:
       - cart-db-data:/var/lib/postgresql/data
     healthcheck:
@@ -120,8 +114,6 @@ services:
     build:
       context: ./product-service
       dockerfile: Dockerfile
-    ports:
-      - "3000:3000"
     environment:
       DB_HOST: product-db
       DB_USER: appuser
@@ -143,8 +135,6 @@ services:
 
   product-db:
     image: mysql:8.0
-    ports:
-      - "3306:3306"
     environment:
       MYSQL_DATABASE: productdb
       MYSQL_USER: appuser
@@ -169,8 +159,6 @@ services:
       MYSQL_USER: appuser
       MYSQL_PASSWORD: apppassword
       MYSQL_ROOT_PASSWORD: rootpassword
-    ports:
-      - "3307:3306"
     volumes:
       - order-db-data:/var/lib/mysql
     healthcheck:
@@ -187,8 +175,6 @@ services:
     build:
       context: ./order-service
       dockerfile: Dockerfile
-    ports:
-      - "3003:80"
     environment:
       APP_ENV: production
       APP_DEBUG: "false"

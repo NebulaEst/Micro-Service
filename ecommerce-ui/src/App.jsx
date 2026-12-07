@@ -1,30 +1,31 @@
 import { useState } from 'react';
 import { Route, Routes, useNavigate } from 'react-router-dom';
 import { getCart } from './api/cartApi';
+import AdminRoute from './auth/AdminRoute';
+import { useAuth } from './auth/useAuth';
 import Navbar from './components/Navbar';
 import { useAsync } from './hooks/useAsync';
 import CartPage from './pages/CartPage';
+import CatalogPage from './pages/CatalogPage';
+import CheckoutSuccessPage from './pages/CheckoutSuccessPage';
+import LoginPage from './pages/LoginPage';
 import ProductDetailPage from './pages/ProductDetailPage';
+import ProductAdminPage from './pages/ProductAdminPage';
 import ProductListPage from './pages/ProductListPage';
+import ProtectedRoute from './auth/ProtectedRoute';
 
 export default function App() {
   const navigate = useNavigate();
-  const [userId, setUserId] = useState(
-    () => Number(localStorage.getItem('userId')) || 1
-  );
+  const { user, signOut } = useAuth();
+  const userId = user?.id;
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Semua');
   const [showCollectionOnly, setShowCollectionOnly] = useState(false);
   const [cartRevision, setCartRevision] = useState(0);
   const { data: cart, error: cartError } = useAsync(
-    () => getCart(userId),
+    () => userId ? getCart(userId) : Promise.resolve(null),
     [userId, cartRevision]
   );
-
-  function changeUser(value) {
-    setUserId(value);
-    localStorage.setItem('userId', String(value));
-  }
 
   function refreshCartCount() {
     setCartRevision((revision) => revision + 1);
@@ -33,12 +34,17 @@ export default function App() {
   function showCategory(category) {
     setSearchQuery('');
     setSelectedCategory(category);
-    setShowCollectionOnly(true);
-    navigate('/#trending');
+    setShowCollectionOnly(false);
+    navigate(category === 'Semua'
+      ? '/catalog'
+      : `/catalog?category=${encodeURIComponent(category)}`);
   }
 
   function showProducts() {
-    showCategory('Semua');
+    setSearchQuery('');
+    setSelectedCategory('Semua');
+    setShowCollectionOnly(false);
+    navigate('/catalog');
   }
 
   function showHome() {
@@ -58,8 +64,8 @@ export default function App() {
   return (
     <>
       <Navbar
-        userId={userId}
-        onUserChange={changeUser}
+        user={user}
+        onLogout={signOut}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         cartCount={cart?.total_quantity ?? 0}
@@ -73,13 +79,15 @@ export default function App() {
 
       <main className="container">
         <Routes>
+          <Route path="/catalog" element={<CatalogPage />} />
+
           <Route
             path="/"
             element={
               <ProductListPage
                 searchQuery={searchQuery}
                 category={selectedCategory}
-                onCategoryChange={setSelectedCategory}
+                onCategoryChange={showCategory}
                 showCollectionOnly={showCollectionOnly}
                 onShowCollection={showProducts}
               />
@@ -91,20 +99,41 @@ export default function App() {
             element={
               <ProductDetailPage
                 userId={userId}
+                userRole={user?.role}
+                userName={user?.name}
                 onCartChange={refreshCartCount}
               />
             }
           />
 
           <Route
-            path="/cart"
+            path="/admin/products"
             element={
-              <CartPage
-                userId={userId}
-                onCartChange={refreshCartCount}
-              />
+              <AdminRoute>
+                <ProductAdminPage />
+              </AdminRoute>
             }
           />
+
+          <Route
+            path="/cart"
+            element={
+              <ProtectedRoute>
+                <CartPage userId={userId} onCartChange={refreshCartCount} />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/checkout/success/:orderId"
+            element={
+              <ProtectedRoute>
+                <CheckoutSuccessPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route path="/login" element={<LoginPage />} />
 
           <Route
             path="*"

@@ -1,11 +1,9 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 
-const USERS = [1, 2, 3, 4, 5];
-
 /**
  * @param {{
- *   userId: number,
- *   onUserChange: (value: number) => void,
+ *   user: { id: number, name: string, role: string } | null,
+ *   onLogout: () => void,
  *   searchQuery: string,
  *   onSearchChange: (value: string) => void,
  *   cartCount: number,
@@ -18,8 +16,8 @@ const USERS = [1, 2, 3, 4, 5];
  * }} props
  */
 export default function Navbar({
-  userId,
-  onUserChange,
+  user,
+  onLogout,
   searchQuery,
   onSearchChange,
   cartCount,
@@ -32,11 +30,9 @@ export default function Navbar({
 }) {
   const navigate = useNavigate();
 
-  /**
-   * @param {import('react').ChangeEvent<HTMLSelectElement>} event
-   */
-  function handleUserChange(event) {
-    onUserChange(Number(event.target.value));
+  function handleLogout() {
+    onLogout();
+    navigate('/');
   }
 
   /**
@@ -44,7 +40,9 @@ export default function Navbar({
    */
   function handleSearchSubmit(event) {
     event.preventDefault();
-    navigate(searchQuery.trim() ? '/#trending' : '/');
+    navigate(searchQuery.trim()
+      ? `/catalog?search=${encodeURIComponent(searchQuery.trim())}`
+      : '/catalog');
   }
 
   return (
@@ -88,7 +86,12 @@ export default function Navbar({
           >
             Beranda
           </NavLink>
-          <button type="button" onClick={onProductsSelect}>Produk</button>
+          <NavLink
+            to="/catalog"
+            className={({ isActive }) => isActive ? 'active' : ''}
+          >
+            Katalog
+          </NavLink>
         </nav>
 
         <NavLink
@@ -132,16 +135,21 @@ export default function Navbar({
           ) : null}
         </NavLink>
 
-        <label className="user user-select">
-          <span className="sr-only">Pilih user</span>
-          <select value={userId} onChange={handleUserChange}>
-            {USERS.map((id) => (
-              <option key={id} value={id}>
-                User {id}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="account-controls">
+          {user ? (
+            <>
+              <span className="signed-in-user">
+                <strong>{user.name}</strong>
+                <small>{user.role}</small>
+              </span>
+              <button type="button" className="logout-button" onClick={handleLogout}>
+                Keluar
+              </button>
+            </>
+          ) : (
+            <NavLink to="/login" className="login-link">Masuk</NavLink>
+          )}
+        </div>
       </div>
 
       <nav className="category-nav" aria-label="Kategori produk">
@@ -181,6 +189,14 @@ export default function Navbar({
           Aksesoris
         </button>
         <button type="button" onClick={onOffersSelect}>Penawaran</button>
+        {user?.role === 'admin' && (
+          <NavLink
+            to="/admin/products"
+            className={({ isActive }) => isActive ? 'active' : ''}
+          >
+            Admin toko
+          </NavLink>
+        )}
       </nav>
     </header>
   );

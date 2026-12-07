@@ -20,6 +20,11 @@ review_bp.add_url_rule(
     methods=["GET"],
 )
 review_bp.add_url_rule(
+    "/reviews/media/<media_id>",
+    view_func=controller.show_media,
+    methods=["GET"],
+)
+review_bp.add_url_rule(
     "/reviews/<review_id>",
     view_func=controller.update,
     methods=["PUT"],

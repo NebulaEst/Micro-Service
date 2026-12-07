@@ -12,6 +12,7 @@ def create_app():
     load_dotenv()
 
     app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = 201 * 1024 * 1024
     app.config["DEBUG"] = os.getenv("FLASK_DEBUG", "0").lower() in {"1", "true", "yes"}
     app.logger.setLevel(logging.INFO)
 
@@ -40,5 +41,9 @@ def create_app():
     @app.errorhandler(405)
     def method_not_allowed(_error):
         return jsonify({"message": "Method tidak diizinkan untuk endpoint ini"}), 405
+
+    @app.errorhandler(413)
+    def request_too_large(_error):
+        return jsonify({"message": "Ukuran total unggahan melebihi batas"}), 413
 
     return app

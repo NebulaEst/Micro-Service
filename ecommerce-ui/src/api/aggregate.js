@@ -1,7 +1,7 @@
 import { getCart } from './cartApi';
 import { getProduct } from './productApi';
 import { getProductReviews } from './reviewApi';
-import { request } from './http';
+import { getProducts } from './productApi';
 
 /**
  * @typedef {{ id: string|number, [key: string]: any }} Product
@@ -11,8 +11,17 @@ import { request } from './http';
 // Daftar produk beserta ringkasan rating.
 /** @returns {Promise<any[]>} */
 export async function getProductsWithRating() {
-  const response = await request(import.meta.env.VITE_PRODUCT_URL, '/catalog');
-  return response.data;
+  const products = await getProducts();
+  const reviewResults = await Promise.allSettled(
+    products.map((product) => getProductReviews(product.id))
+  );
+
+  return products.map((product, index) => ({
+    ...product,
+    rating: reviewResults[index].status === 'fulfilled'
+      ? reviewResults[index].value.summary
+      : null,
+  }));
 }
 
 // Detail satu produk beserta review-nya.

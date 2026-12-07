@@ -1,6 +1,4 @@
-import { request } from './http';
-
-const BASE_URL = import.meta.env.VITE_CART_URL;
+import { API_BASE_URL, request } from './http';
 
 /**
  * @param {{ data: any }} response
@@ -11,7 +9,7 @@ const unwrapData = (response) => response.data;
  * @param {string|number} userId
  */
 export const getCart = (userId) =>
-  request(BASE_URL, `/carts/${userId}`).then(unwrapData);
+  request(API_BASE_URL, `/carts/${userId}`).then(unwrapData);
 
 /**
  * @param {string|number} userId
@@ -19,7 +17,7 @@ export const getCart = (userId) =>
  * @param {number} quantity
  */
 export const addToCart = (userId, productId, quantity) =>
-  request(BASE_URL, '/carts', {
+  request(API_BASE_URL, '/carts', {
     method: 'POST',
     body: {
       user_id: userId,
@@ -33,7 +31,7 @@ export const addToCart = (userId, productId, quantity) =>
  * @param {number} quantity
  */
 export const updateCartItem = (itemId, quantity) =>
-  request(BASE_URL, `/carts/items/${itemId}`, {
+  request(API_BASE_URL, `/carts/items/${itemId}`, {
     method: 'PUT',
     body: { quantity },
   }).then(unwrapData);
@@ -42,7 +40,7 @@ export const updateCartItem = (itemId, quantity) =>
  * @param {string|number} itemId
  */
 export const removeCartItem = (itemId) =>
-  request(BASE_URL, `/carts/items/${itemId}`, {
+  request(API_BASE_URL, `/carts/items/${itemId}`, {
     method: 'DELETE',
   });
 
@@ -50,6 +48,6 @@ export const removeCartItem = (itemId) =>
  * @param {string|number} userId
  */
 export const clearCart = (userId) =>
-  request(BASE_URL, `/carts/${userId}`, {
+  request(API_BASE_URL, `/carts/${userId}`, {
     method: 'DELETE',
   });

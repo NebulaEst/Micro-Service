@@ -1,6 +1,8 @@
+from io import BytesIO
 import os
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from app import create_app
 from app.exceptions import (
@@ -8,6 +10,7 @@ from app.exceptions import (
     ProductNotFoundError,
     ProductServiceUnavailableError,
     ReviewNotFoundError,
+    ValidationError,
 )
 
 REVIEW_ID = "665f1c2e9a1b2c3d4e5f6a7b"
@@ -98,6 +101,101 @@ class ReviewApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json["data"], self.review)
         create_review.assert_called_once_with({**payload, "comment": ""})
+
+    def test_create_review_uploads_media_and_uses_authenticated_user(self):
+        stored_media = {
+            "file_id": "665f1c2e9a1b2c3d4e5f6a7c",
+            "type": "image",
+            "name": "review.png",
+        }
+        with (
+            patch(
+                "app.controllers.review_controller.review_model.store_media",
+                return_value=stored_media,
+            ) as store_media,
+            patch(
+                "app.controllers.review_controller.review_service.create_review",
+                return_value=self.review,
+            ) as create_review,
+        ):
+            response = self.client.post(
+                "/reviews",
+                data={
+                    "product_id": "1",
+                    "user_id": "123",
+                    "rating": "5",
+                    "comment": "Bagus",
+                    "photos": (BytesIO(b"photo bytes"), "review.png", "image/png"),
+                },
+                headers={"X-User-Id": "7"},
+            )
+
+        self.assertEqual(response.status_code, 201)
+        store_media.assert_called_once()
+        created_data = create_review.call_args.args[0]
+        self.assertEqual(created_data["user_id"], 7)
+        self.assertEqual(created_data["media"], [stored_media])
+
+    def test_create_review_rejects_oversized_photo_before_storing(self):
+        with patch(
+            "app.controllers.review_controller.MAX_PHOTO_BYTES",
+            1,
+        ), patch(
+            "app.controllers.review_controller.review_model.store_media",
+        ) as store_media:
+            response = self.client.post(
+                "/reviews",
+                data={
+                    "product_id": "1",
+                    "rating": "5",
+                    "photos": (BytesIO(b"too large"), "review.png", "image/png"),
+                },
+                headers={"X-User-Id": "7"},
+            )
+
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("photos", response.json["errors"])
+        store_media.assert_not_called()
+
+    def test_photo_and_video_limits_accept_the_exact_maximum(self):
+        class SizedStream:
+            def __init__(self, size):
+                self.size = size
+
+            def seek(self, _offset, whence=0):
+                return self.size if whence == 2 else 0
+
+            def tell(self):
+                return self.size
+
+        from app.controllers import review_controller
+
+        for field, mime_type, max_size in (
+            ("photos", "image/jpeg", 10 * 1024 * 1024),
+            ("videos", "video/mp4", 100 * 1024 * 1024),
+        ):
+            upload = SimpleNamespace(
+                filename="upload",
+                mimetype=mime_type,
+                stream=SizedStream(max_size),
+            )
+            files = Mock()
+            files.getlist.side_effect = lambda name, upload=upload, field=field: (
+                [upload] if name == field else []
+            )
+            with patch(
+                "app.controllers.review_controller.request",
+                SimpleNamespace(files=files),
+            ):
+                self.assertEqual(len(review_controller._validate_media_files()), 1)
+
+            upload.stream = SizedStream(max_size + 1)
+            with patch(
+                "app.controllers.review_controller.request",
+                SimpleNamespace(files=files),
+            ), self.assertRaises(ValidationError) as context:
+                review_controller._validate_media_files()
+            self.assertIn(field, context.exception.errors)
 
     def test_create_review_reports_all_invalid_fields(self):
         response = self.client.post(

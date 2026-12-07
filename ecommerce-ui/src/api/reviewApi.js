@@ -1,6 +1,4 @@
-import { request } from './http';
-
-const BASE_URL = import.meta.env.VITE_REVIEW_URL;
+import { API_BASE_URL, request } from './http';
 
 /**
  * @param {{ data: any }} response
@@ -11,23 +9,29 @@ const unwrapData = (response) => response.data;
  * @param {string|number} productId
  */
 export const getProductReviews = (productId) =>
-  request(BASE_URL, `/reviews/product/${productId}`).then(unwrapData);
+  request(API_BASE_URL, `/reviews/product/${productId}`).then(unwrapData);
 
 /**
  * @param {{
  *   productId: string|number,
  *   userId: string|number,
  *   rating: number,
- *   comment: string
+ *   comment: string,
+ *   photos?: File[],
+ *   video?: File|null
  * }} review
  */
-export const createReview = ({ productId, userId, rating, comment }) =>
-  request(BASE_URL, '/reviews', {
+export const createReview = ({ productId, userId, rating, comment, photos = [], video }) => {
+  const body = new FormData();
+  body.append('product_id', String(productId));
+  body.append('user_id', String(userId));
+  body.append('rating', String(rating));
+  body.append('comment', comment);
+  photos.forEach((photo) => body.append('photos', photo));
+  if (video) body.append('videos', video);
+
+  return request(API_BASE_URL, '/reviews', {
     method: 'POST',
-    body: {
-      product_id: productId,
-      user_id: userId,
-      rating,
-      comment,
-    },
+    body,
   }).then(unwrapData);
+};

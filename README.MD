@@ -8,7 +8,7 @@ Sistem dibangun dengan memisahkan fungsi utama
 aplikasi ke dalam beberapa service yang memiliki
 tanggung jawab masing-masing.
 
-Proyek ini terdiri dari empat service:
+Proyek ini terdiri dari empat service bisnis, satu API Gateway, dan satu aplikasi React:
 
 1. **Product Service**: Mengelola katalog produk,
    termasuk informasi produk, harga, dan stok.
@@ -25,6 +25,13 @@ Proyek ini terdiri dari empat service:
    pesanan (checkout), pengambilan data keranjang
    dan produk dari service lain, penyimpanan detail
    pesanan, serta perubahan status pembayaran.
+
+5. **API Gateway**: Menyediakan satu pintu akses HTTP,
+   autentikasi JWT, pembatasan percobaan login, dan
+   kebijakan akses untuk service.
+
+6. **E-commerce UI**: Menyediakan antarmuka toko dan
+   alur login pengguna.
 
 Setiap service berjalan secara terpisah dan
 menggunakan database sesuai konfigurasi masing-masing.
@@ -87,16 +94,16 @@ Setiap service memiliki database terpisah untuk menjaga pemisahan tanggung jawab
 
 ### 2.4 Docker dan Port
 
+Hanya API Gateway yang dipublikasikan ke host. Service dan database lainnya hanya dapat diakses melalui jaringan internal Docker.
+
 | Komponen | Port Host | Port Container |
 |---|---:|---:|
-| Product Service | 3000 | 3000 |
-| Cart Service | 3001 | 3001 |
-| Review Service | 3002 | 3002 |
-| Order Service | 3003 | 80 |
-| Product Database | 3306 | 3306 |
-| Cart Database | 5432 | 5432 |
-| Review Database | 27017 | 27017 |
-| Order Database | 3307 | 3306 |
+| API Gateway | 8080 | 8080 |
+| Product Service | Internal | 3000 |
+| Cart Service | Internal | 3001 |
+| Review Service | Internal | 3002 |
+| Order Service | Internal | 80 |
+| Database | Internal | Sesuai konfigurasi service |
 
 Docker Compose mengatur proses pembangunan container, konfigurasi environment, koneksi database, health check, dan volume penyimpanan data.
 
@@ -224,6 +231,23 @@ docker compose down -v
 
 **Catatan:** Perintah terakhir menghapus data database yang tersimpan pada volume Docker. Gunakan dengan hati-hati.
 
+### 4.7 Menjalankan E-commerce UI
+
+Salin `ecommerce-ui/.env.example` menjadi `ecommerce-ui/.env`, lalu jalankan:
+
+```bash
+cd ecommerce-ui
+npm install
+npm run dev
+```
+
+UI menggunakan API Gateway di `http://localhost:8080`.
+
+Setelah login sebagai admin toko, menu **Admin toko** membuka panel untuk
+menambah, memperbarui, dan menghapus produk, termasuk stok serta gambar
+(JPEG/PNG/WebP/GIF hingga 2 MB). Admin juga dapat memberi rating dan ulasan
+produk seperti pengguna lainnya.
+
 ## 5. Environment Variables
 
 Setiap service menggunakan environment variables untuk mengatur konfigurasi aplikasi, koneksi database, dan komunikasi antarservice.
@@ -292,21 +316,53 @@ File `.env.example` disediakan sebagai referensi konfigurasi. Buat file `.env` b
 - Variabel tambahan seperti session, cache, logging, mail, Redis, dan AWS tersedia pada konfigurasi Laravel, tetapi penggunaannya bergantung pada kebutuhan aplikasi.
 - Jangan mengunggah file `.env` yang berisi kredensial asli ke repository publik.
 
+### 5.6 API Gateway
+
+| Variabel | Fungsi | Contoh |
+|---|---|---|
+| PORT | Port gateway | 8080 |
+| JWT_SECRET | Kunci penandatangan JWT | Rahasia acak minimal 32 byte |
+| JWT_EXPIRES_IN | Masa berlaku token | 15m |
+| PRODUCT_URL | URL internal Product Service | http://product-service:3000 |
+| CART_URL | URL internal Cart Service | http://cart-service:3001 |
+| REVIEW_URL | URL internal Review Service | http://review-service:3002 |
+| ORDER_URL | URL internal Order Service | http://order-service:80 |
+
+`JWT_SECRET` wajib diisi melalui environment lokal yang tidak dilacak Git. Jangan menggunakan atau menambahkan rahasia ke file `.env` yang masih dilacak repository.
+
+Di PowerShell, buat secret sementara dan jalankan Compose pada terminal yang sama:
+
+```powershell
+$env:JWT_SECRET = (& node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('hex'))")
+docker compose up --build -d
+```
+
+Jika gateway dijalankan langsung, atur `JWT_SECRET` di environment atau pada `gateway/.env` lokal yang diabaikan Git. Gunakan nilai yang sama setiap kali gateway perlu memvalidasi token lama.
+
 ## 6. API Endpoints
 
-Seluruh endpoint dapat diakses melalui `localhost` dengan port masing-masing service.
+Seluruh endpoint bisnis diakses melalui API Gateway di `http://localhost:8080`. Endpoint health service tetap internal di Docker.
 
-### 6.1 Product Service
+### 6.1 Gateway dan Autentikasi
 
-Base URL: `http://localhost:3000`
+| Method | Endpoint | Fungsi |
+|---|---|---|
+| POST | `/auth/login` | Login dan menerima JWT |
+| GET | `/auth/me` | Mengambil profil dari JWT |
+
+Login dibatasi maksimal 10 percobaan per menit. Contoh akun belajar: `budi` dengan password `rahasia123`. Kirim token pada header `Authorization: Bearer <token>` untuk endpoint yang memerlukannya. Pembacaan produk dan ulasan bersifat publik; perubahan produk hanya untuk admin. Gateway membatasi operasi keranjang, pesanan, dan ulasan berdasarkan pemilik data.
+
+### 6.2 Product Service
+
+Base URL: `http://localhost:8080`
 
 | Method | Endpoint | Fungsi |
 |---|---|---|
 | GET | `/products` | Mengambil seluruh produk |
 | GET | `/products/{id}` | Mengambil detail produk |
-| POST | `/products` | Menambahkan produk |
-| PUT | `/products/{id}` | Memperbarui produk |
-| DELETE | `/products/{id}` | Menghapus produk |
+| POST | `/products` | Menambahkan produk (admin) |
+| PUT | `/products/{id}` | Memperbarui produk (admin) |
+| DELETE | `/products/{id}` | Menghapus produk (admin) |
 
 **Request POST/PUT:**
 
@@ -329,9 +385,9 @@ Ketentuan:
 
 Status respons utama: `200`, `201`, `400`, `404`, dan `500`.
 
-### 6.2 Cart Service
+### 6.3 Cart Service
 
-Base URL: `http://localhost:3001`
+Base URL: `http://localhost:8080`
 
 | Method | Endpoint | Fungsi |
 |---|---|---|
@@ -367,14 +423,15 @@ Respons penambahan item:
 
 Respons utama: `200`, `404`, dan `500`. Validasi request ditangani oleh `AddCartItemRequest` dan `UpdateCartItemRequest`.
 
-### 6.3 Review Service
+### 6.4 Review Service
 
-Base URL: `http://localhost:3002`
+Base URL: `http://localhost:8080`
 
 | Method | Endpoint | Fungsi |
 |---|---|---|
 | GET | `/reviews/product/{product_id}` | Mengambil review berdasarkan produk |
 | POST | `/reviews` | Membuat review |
+| GET | `/reviews/media/{media_id}` | Menampilkan foto atau video ulasan |
 | GET | `/reviews/{review_id}` | Mengambil detail review |
 | PUT | `/reviews/{review_id}` | Memperbarui review |
 | DELETE | `/reviews/{review_id}` | Menghapus review |
@@ -394,6 +451,8 @@ Ketentuan:
 - `product_id` dan `user_id` wajib berupa bilangan bulat minimal 1.
 - `rating` wajib berupa bilangan bulat 1 sampai 5.
 - `comment` berupa teks maksimal 1000 karakter. Jika tidak dikirim, nilainya menjadi string kosong.
+- Ulasan dapat menyertakan hingga 10 foto (maksimal 10 MB per foto) dan satu video (maksimal 100 MB). Unggahan media menggunakan `multipart/form-data` dan disimpan di MongoDB GridFS.
+- ID pengguna ulasan ditentukan gateway dari token login; nilai `user_id` dari formulir tidak dipercaya.
 
 **Request PUT `/reviews/{review_id}`:**
 
@@ -415,13 +474,12 @@ Status respons utama:
 - `503`: Product Service tidak tersedia.
 - `500`: kesalahan server.
 
-### 6.4 Order Service
+### 6.5 Order Service
 
-Base URL: `http://localhost:3003`
+Base URL: `http://localhost:8080`
 
 | Method | Endpoint | Fungsi |
 |---|---|---|
-| GET | `/health` | Memeriksa status service |
 | POST | `/orders` | Membuat pesanan melalui checkout |
 | GET | `/orders/{id}` | Mengambil detail pesanan |
 | GET | `/orders/user/{userId}` | Mengambil daftar pesanan pengguna |

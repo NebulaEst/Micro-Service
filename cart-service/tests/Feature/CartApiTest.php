@@ -4,11 +4,28 @@ namespace Tests\Feature;
 
 use App\Models\CartItem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class CartApiTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Http::fake(function ($request) {
+            preg_match('#/products/(\d+)$#', $request->url(), $matches);
+
+            return Http::response([
+                'data' => [
+                    'id' => (int) ($matches[1] ?? 1),
+                    'stock' => 100,
+                ],
+            ]);
+        });
+    }
 
     public function test_adding_an_item_and_adding_it_again_increases_its_quantity(): void
     {
@@ -48,6 +65,66 @@ class CartApiTest extends TestCase
         $this->postJson('/carts', ['user_id' => 0])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['user_id', 'product_id']);
+
+        $this->postJson('/carts', [
+            'user_id' => 1,
+            'product_id' => 2,
+            'quantity' => 0,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['quantity']);
+    }
+
+    public function test_adding_more_than_available_stock_is_rejected_without_changing_cart(): void
+    {
+        Http::fake([
+            '*' => Http::response([
+                'data' => ['id' => 2, 'stock' => 3],
+            ]),
+        ]);
+
+        $this->postJson('/carts', [
+            'user_id' => 1,
+            'product_id' => 2,
+            'quantity' => 3,
+        ])->assertCreated();
+
+        $this->postJson('/carts', [
+            'user_id' => 1,
+            'product_id' => 2,
+            'quantity' => 1,
+        ])
+            ->assertStatus(409)
+            ->assertJsonPath('data.requested_quantity', 4)
+            ->assertJsonPath('data.available_stock', 3);
+
+        $this->assertDatabaseHas('cart_items', [
+            'user_id' => 1,
+            'product_id' => 2,
+            'quantity' => 3,
+        ]);
+    }
+
+    public function test_zero_stock_product_cannot_be_added_to_a_cart(): void
+    {
+        Http::fake([
+            '*' => Http::response([
+                'data' => ['id' => 2, 'stock' => 0],
+            ]),
+        ]);
+
+        $this->postJson('/carts', [
+            'user_id' => 7,
+            'product_id' => 2,
+            'quantity' => 1,
+        ])
+            ->assertStatus(409)
+            ->assertJsonPath('data.available_stock', 0);
+
+        $this->assertDatabaseMissing('cart_items', [
+            'user_id' => 7,
+            'product_id' => 2,
+        ]);
     }
 
     public function test_updating_and_deleting_a_missing_item_returns_not_found(): void
@@ -78,6 +155,29 @@ class CartApiTest extends TestCase
             ->assertJsonPath('message', 'Item berhasil dihapus dari keranjang');
 
         $this->assertDatabaseMissing('cart_items', ['id' => $item->id]);
+    }
+
+    public function test_updating_item_quantity_above_stock_is_rejected(): void
+    {
+        Http::fake([
+            '*' => Http::response([
+                'data' => ['id' => 12, 'stock' => 3],
+            ]),
+        ]);
+        $item = CartItem::create([
+            'user_id' => 7,
+            'product_id' => 12,
+            'quantity' => 2,
+        ]);
+
+        $this->putJson("/carts/items/{$item->id}", ['quantity' => 4])
+            ->assertStatus(409)
+            ->assertJsonPath('data.available_stock', 3);
+
+        $this->assertDatabaseHas('cart_items', [
+            'id' => $item->id,
+            'quantity' => 2,
+        ]);
     }
 
     public function test_clearing_a_cart_reports_the_number_of_deleted_items(): void

@@ -1,6 +1,6 @@
 
 import { useEffect } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import { getProductsWithRating } from '../api/aggregate';
 import AsyncView from '../components/AsyncView';
 import ProductCard from '../components/ProductCard';
@@ -286,9 +286,9 @@ export default function ProductListPage({
          <h2>Temukan gadget yang pas untukmu.</h2>
          <p>Jelajahi koleksi dan temukan perangkat favorit berikutnya.</p>
        </div>
-       <a className="button button-light" href="#trending">
+       <Link className="button button-light" to="/catalog">
          Lihat produk <span aria-hidden="true">→</span>
-       </a>
+       </Link>
      </section>
 
      <footer className="store-footer">

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { getCartDetail } from '../api/aggregate';
 import {
   clearCart,
@@ -18,7 +18,8 @@ import { describeError, formatRupiah } from '../utils/format';
  *   quantity: number,
  *   product: {
  *     name: string,
- *     price: string | number
+ *     price: string | number,
+ *     stock: number
  *   } | null
  * }} CartItem
  */
@@ -27,6 +28,7 @@ import { describeError, formatRupiah } from '../utils/format';
  * @param {{ userId: number, onCartChange: () => void }} props
  */
 export default function CartPage({ userId, onCartChange }) {
+  const navigate = useNavigate();
   const { loading, data, error, reload } = useAsync(
     () => getCartDetail(userId),
     [userId]
@@ -34,19 +36,16 @@ export default function CartPage({ userId, onCartChange }) {
 
   const [actionError, setActionError] = useState(null);
   const [checkoutError, setCheckoutError] = useState(null);
-  const [completedOrder, setCompletedOrder] = useState(null);
   const [checkingOut, setCheckingOut] = useState(false);
 
   async function handleCheckout() {
     setCheckingOut(true);
     setCheckoutError(null);
-    setCompletedOrder(null);
 
     try {
       const order = await checkout(userId);
-      setCompletedOrder(order);
-      reload();
       onCartChange();
+      navigate(`/checkout/success/${encodeURIComponent(order.id)}`);
     } catch (err) {
       setCheckoutError(err);
     } finally {
@@ -69,6 +68,16 @@ export default function CartPage({ userId, onCartChange }) {
     }
   }
 
+  const stockError =
+    checkoutError?.status === 409 &&
+    /stok .* tidak mencukupi/i.test(checkoutError.message);
+  const stockExceededItems = (data?.items ?? []).filter(
+    (item) => item.product && item.quantity > Number(item.product.stock)
+  );
+  const checkoutBlocked = (data?.items ?? []).some(
+    (item) => !item.product || item.quantity > Number(item.product.stock)
+  );
+
   return (
     <section className="cart-page">
       <div className="section-heading">
@@ -86,17 +95,15 @@ export default function CartPage({ userId, onCartChange }) {
       )}
 
       {checkoutError && (
-        <p className="alert alert-error" role="alert">
-          Checkout gagal: {describeError(checkoutError)}
-        </p>
-      )}
-
-      {completedOrder && (
-        <div className="alert alert-success checkout-success" role="status">
-          <strong>Pesanan #{completedOrder.id} berhasil dibuat.</strong>
-          <span>
-            Total {formatRupiah(completedOrder.total_amount)} · Status menunggu pembayaran.
-          </span>
+        <div
+          className={`alert ${stockError ? 'alert-warning' : 'alert-error'} checkout-notification`}
+          role="alert"
+          aria-live="assertive"
+        >
+          <strong>
+            {stockError ? 'Stok melebihi batas ketersediaan' : 'Checkout gagal'}
+          </strong>
+          <span>{describeError(checkoutError)}</span>
         </div>
       )}
 
@@ -128,6 +135,16 @@ export default function CartPage({ userId, onCartChange }) {
                       <span className="muted">
                         {item.product ? formatRupiah(item.product.price) : 'Produk sudah tidak tersedia'}
                       </span>
+                      {item.product && (
+                        <span
+                          className={item.quantity > Number(item.product.stock)
+                            ? 'cart-stock-warning'
+                            : 'cart-stock-note'}
+                          role={item.quantity > Number(item.product.stock) ? 'status' : undefined}
+                        >
+                          Stok tersedia: {item.product.stock}
+                        </span>
+                      )}
                       <button
                         type="button"
                         className="remove-link"
@@ -147,10 +164,11 @@ export default function CartPage({ userId, onCartChange }) {
                       >
                         −
                       </button>
-                      <span>{item.quantity}</span>
+                      <span key={item.quantity}>{item.quantity}</span>
                       <button
                         type="button"
                         aria-label="Tambah jumlah"
+                        disabled={!item.product || item.quantity >= Number(item.product.stock)}
                         onClick={() =>
                           run(() => updateCartItem(item.id, item.quantity + 1))
                         }
@@ -185,13 +203,18 @@ export default function CartPage({ userId, onCartChange }) {
                   type="button"
                   className="button button-red checkout-button"
                   onClick={handleCheckout}
-                  disabled={checkingOut || data.items.some((item) => !item.product)}
+                  disabled={checkingOut || checkoutBlocked}
                 >
                   {checkingOut ? 'Memproses pesanan...' : 'Checkout sekarang'}
                 </button>
                 {data.items.some((item) => !item.product) && (
                   <p className="checkout-hint">
                     Hapus produk yang sudah tidak tersedia sebelum checkout.
+                  </p>
+                )}
+                {stockExceededItems.length > 0 && (
+                  <p className="checkout-hint" role="alert">
+                    Kurangi jumlah produk agar tidak melebihi stok yang tersedia.
                   </p>
                 )}
                 <button

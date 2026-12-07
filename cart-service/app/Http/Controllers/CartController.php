@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\CartItemNotFoundException;
 use App\Exceptions\ProductNotFoundException;
+use App\Exceptions\ProductServiceUnavailableException;
+use App\Exceptions\StockExceededException;
 use App\Http\Requests\AddCartItemRequest;
 use App\Http\Requests\UpdateCartItemRequest;
 use App\Services\CartService;
@@ -47,6 +49,11 @@ class CartController extends Controller
             ], $item->wasRecentlyCreated ? 201 : 200);
         } catch (ProductNotFoundException $e) {
             return response()->json(['message' => $e->getMessage(),], 404);
+        } catch (StockExceededException $e) {
+            return $this->stockExceeded($e);
+        } catch (ProductServiceUnavailableException $e) {
+            report($e);
+            return response()->json(['message' => $e->getMessage()], 503);
         } catch (Throwable $e) {
             return $this->serverError($e, 'menambahkan item');
         }
@@ -70,6 +77,13 @@ class CartController extends Controller
             return response()->json([
                 'message' => $e->getMessage(),
             ], 404);
+        } catch (ProductNotFoundException $e) {
+            return response()->json(['message' => $e->getMessage()], 404);
+        } catch (StockExceededException $e) {
+            return $this->stockExceeded($e);
+        } catch (ProductServiceUnavailableException $e) {
+            report($e);
+            return response()->json(['message' => $e->getMessage()], 503);
         } catch (Throwable $e) {
             return $this->serverError($e, 'memperbarui item');
         }
@@ -118,5 +132,17 @@ class CartController extends Controller
         }
 
         return response()->json($body, 500);
+    }
+
+    private function stockExceeded(StockExceededException $e): JsonResponse
+    {
+        return response()->json([
+            'message' => $e->getMessage(),
+            'data' => [
+                'product_id' => $e->productId,
+                'requested_quantity' => $e->requestedQuantity,
+                'available_stock' => $e->availableStock,
+            ],
+        ], 409);
     }
 }
