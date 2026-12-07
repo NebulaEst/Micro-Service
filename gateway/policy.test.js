@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { authorizeRequest } from './policy.js';
 
 const customer = { id: 1, role: 'customer' };
+const siti = { id: 2, role: 'customer' };
 const admin = { id: 3, role: 'admin' };
 
 test('allows public product reads but rejects unauthenticated writes', () => {
@@ -52,6 +53,78 @@ test('limits cart and order list paths to the authenticated user', () => {
     }).allowed,
     true
   );
+});
+
+test('applies the same customer permissions to Budi and Siti by user ID', () => {
+  for (const [user, otherUserId] of [
+    [customer, siti.id],
+    [siti, customer.id],
+  ]) {
+    assert.equal(
+      authorizeRequest({
+        method: 'GET',
+        path: `/carts/${user.id}`,
+        user,
+      }).allowed,
+      true
+    );
+    assert.equal(
+      authorizeRequest({
+        method: 'GET',
+        path: `/carts/${otherUserId}`,
+        user,
+      }).status,
+      403
+    );
+    assert.equal(
+      authorizeRequest({
+        method: 'GET',
+        path: `/orders/user/${user.id}`,
+        user,
+      }).allowed,
+      true
+    );
+    assert.equal(
+      authorizeRequest({
+        method: 'GET',
+        path: `/orders/user/${otherUserId}`,
+        user,
+      }).status,
+      403
+    );
+    assert.equal(
+      authorizeRequest({
+        method: 'DELETE',
+        path: '/products/12',
+        user,
+      }).status,
+      403
+    );
+
+    for (const path of ['/carts', '/reviews', '/orders']) {
+      assert.deepEqual(
+        authorizeRequest({ method: 'POST', path, user }),
+        { allowed: true, setOwner: true }
+      );
+    }
+
+    assert.deepEqual(
+      authorizeRequest({
+        method: 'DELETE',
+        path: '/carts/items/18',
+        user,
+      }).resource,
+      { type: 'cart-item', id: '18' }
+    );
+    assert.deepEqual(
+      authorizeRequest({
+        method: 'PATCH',
+        path: '/orders/9/pay',
+        user,
+      }).resource,
+      { type: 'order', id: '9' }
+    );
+  }
 });
 
 test('requires resource ownership checks for item and order identifiers', () => {

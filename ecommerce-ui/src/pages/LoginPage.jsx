@@ -18,11 +18,23 @@ export default function LoginPage() {
 
   async function handleSubmit(event) {
     event.preventDefault();
+
+    const normalizedUsername = username.trim();
+    if (!normalizedUsername || password.length === 0) {
+      const message = !normalizedUsername && password.length === 0
+        ? 'Username dan password wajib diisi.'
+        : !normalizedUsername
+          ? 'Username wajib diisi.'
+          : 'Password wajib diisi.';
+      setError({ status: 400, message });
+      return;
+    }
+
     setSubmitting(true);
     setError(null);
 
     try {
-      await signIn(username, password);
+      await signIn(normalizedUsername, password);
       navigate(location.state?.from?.pathname ?? '/', { replace: true });
     } catch (loginError) {
       setError(loginError);
@@ -33,7 +45,7 @@ export default function LoginPage() {
 
   return (
     <section className="login-page">
-      <form className="form login-form" onSubmit={handleSubmit}>
+      <form className="form login-form" onSubmit={handleSubmit} noValidate>
         <span className="section-kicker">Selamat datang kembali</span>
         <h1>Masuk ke TechVerse</h1>
         <p className="muted">Masuk untuk melihat keranjang dan melanjutkan belanja.</p>
@@ -45,7 +57,7 @@ export default function LoginPage() {
         )}
         {error && (
           <div className="alert alert-error login-error-notification" role="alert" aria-live="assertive">
-            <strong>Login gagal</strong>
+            <strong>{error.status === 400 ? 'Form belum lengkap' : 'Login gagal'}</strong>
             <span>
               {error.status === 401
                 ? 'Username atau password salah. Periksa kembali lalu coba lagi.'
@@ -60,7 +72,10 @@ export default function LoginPage() {
             type="text"
             autoComplete="username"
             value={username}
-            onChange={(event) => setUsername(event.target.value)}
+            onChange={(event) => {
+              setUsername(event.target.value);
+              setError(null);
+            }}
             required
           />
         </label>
@@ -70,7 +85,10 @@ export default function LoginPage() {
             type="password"
             autoComplete="current-password"
             value={password}
-            onChange={(event) => setPassword(event.target.value)}
+            onChange={(event) => {
+              setPassword(event.target.value);
+              setError(null);
+            }}
             required
           />
         </label>
