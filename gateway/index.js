@@ -1,32 +1,40 @@
+
 import cors from 'cors'
 import express from 'express'
 import rateLimit from 'express-rate-limit'
-import { createProxyMiddleware, fixRequestBody } from 'http-proxy-middleware'
-import { currentUser, getAuthenticatedUser, login, requireAuth } from './auth.js'
+import { fixRequestBody } from 'http-proxy-middleware'
+
+import { config } from './config.js'
+import { serviceProxy } from './proxy.js'
+import { circuits } from './circuit-breaker.js'
+import { createCatalogHandler, createCatalogService } from './catalog.js'
+import { sendFailure } from './failures.js'
+import {
+  currentUser,
+  getAuthenticatedUser,
+  login,
+  requireAuth,
+} from './auth.js'
 import { authorizeRequest } from './policy.js'
 
 if (!process.env.JWT_SECRET) {
   throw new Error('JWT_SECRET wajib diatur sebelum gateway dijalankan')
 }
 
-const PORT = process.env.PORT ?? 8080
-
-const PRODUCT_URL = process.env.PRODUCT_URL ?? 'http://localhost:3000'
-const CART_URL = process.env.CART_URL ?? 'http://localhost:3001'
-const REVIEW_URL = process.env.REVIEW_URL ?? 'http://localhost:3002'
-const ORDER_URL = process.env.ORDER_URL ?? 'http://localhost:3003'
-
 const app = express()
+
+// Daftar route yang digunakan untuk pemeriksaan otorisasi.
 const routes = [
-  { path: '/products', target: PRODUCT_URL },
-  { path: '/carts', target: CART_URL },
-  { path: '/reviews', target: REVIEW_URL },
-  { path: '/orders', target: ORDER_URL },
+  { path: '/products' },
+  { path: '/carts' },
+  { path: '/reviews' },
+  { path: '/orders' },
 ]
 
 app.use(cors())
 app.use(express.json({ limit: '3mb' }))
 
+// Autentikasi
 app.post(
   '/auth/login',
   rateLimit({
@@ -34,33 +42,61 @@ app.post(
     limit: 10,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { message: 'Terlalu banyak percobaan login. Coba lagi sebentar.' },
+    message: {
+      message: 'Terlalu banyak percobaan login. Coba lagi sebentar.',
+    },
   }),
   login
 )
+
 app.get('/auth/me', requireAuth, currentUser)
 
+app.get('/health/circuits', requireAuth, (req, res) => {
+  if (req.user.role !== 'admin') {
+    return res.status(403).json({
+      message: 'Endpoint ini hanya untuk admin',
+    })
+  }
+
+  return res.json({
+    data: circuits.snapshot(),
+  })
+})
+
+const catalogService = createCatalogService({ config, circuits })
+app.get('/catalog', createCatalogHandler(catalogService))
+
+// Alamat service untuk pemeriksaan kepemilikan resource.
 const serviceUrls = {
-  'cart-item': CART_URL,
-  review: REVIEW_URL,
-  order: ORDER_URL,
+  'cart-item': config.services.cart.url,
+  review: config.services.review.url,
+  order: config.services.order.url,
 }
 
 async function resourceBelongsToUser(resource, user) {
   const serviceUrl = serviceUrls[resource.type]
+
   const resourceUrl = resource.type === 'cart-item'
     ? `${serviceUrl}/carts/${user.id}`
     : `${serviceUrl}/${resource.type === 'review' ? 'reviews' : 'orders'}/${encodeURIComponent(resource.id)}`
+
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 5000)
+
   let response
 
   try {
-    response = await fetch(resourceUrl, { signal: controller.signal })
+    response = await fetch(resourceUrl, {
+      signal: controller.signal,
+    })
   } catch (error) {
-    const lookupError = new Error('Tidak dapat memverifikasi kepemilikan data')
+    const lookupError = new Error(
+      'Tidak dapat memverifikasi kepemilikan data'
+    )
+
     lookupError.statusCode = 502
     lookupError.cause = error
+
     throw lookupError
   } finally {
     clearTimeout(timeout)
@@ -71,42 +107,64 @@ async function resourceBelongsToUser(resource, user) {
   }
 
   if (!response.ok) {
-    const lookupError = new Error('Service tidak dapat memverifikasi kepemilikan data')
+    const lookupError = new Error(
+      'Service tidak dapat memverifikasi kepemilikan data'
+    )
+
     lookupError.statusCode = 502
+
     throw lookupError
   }
 
   let payload
+
   try {
     payload = await response.json()
   } catch (error) {
-    const lookupError = new Error('Service mengirim respons kepemilikan yang tidak valid')
+    const lookupError = new Error(
+      'Service mengirim respons kepemilikan yang tidak valid'
+    )
+
     lookupError.statusCode = 502
     lookupError.cause = error
+
     throw lookupError
   }
 
   if (resource.type === 'cart-item') {
     const items = payload?.data?.items
+
     if (!Array.isArray(items)) {
-      const lookupError = new Error('Format data keranjang tidak valid')
+      const lookupError = new Error(
+        'Format data keranjang tidak valid'
+      )
+
       lookupError.statusCode = 502
+
       throw lookupError
     }
 
-    return items.some((item) => String(item.id) === String(resource.id))
+    return items.some(
+      (item) => String(item.id) === String(resource.id)
+    )
   }
 
   const ownerId = payload?.data?.user_id
+
   if (ownerId === undefined || ownerId === null) {
-    const lookupError = new Error('Data kepemilikan tidak tersedia dari service')
+    const lookupError = new Error(
+      'Data kepemilikan tidak tersedia dari service'
+    )
+
     lookupError.statusCode = 502
+
     throw lookupError
   }
 
   return Number(ownerId) === Number(user.id)
 }
 
+// Middleware autentikasi dan otorisasi.
 app.use(async (req, res, next) => {
   const route = routes.find(({ path }) =>
     req.path === path || req.path.startsWith(`${path}/`)
@@ -125,7 +183,9 @@ app.use(async (req, res, next) => {
   })
 
   if (!decision.allowed) {
-    return res.status(decision.status).json({ message: decision.message })
+    return res.status(decision.status).json({
+      message: decision.message,
+    })
   }
 
   if (decision.resource && req.user.role !== 'admin') {
@@ -146,12 +206,18 @@ app.use(async (req, res, next) => {
   }
 
   if (decision.setOwner && !req.is('multipart/form-data')) {
-    req.body = { ...(req.body ?? {}), user_id: req.user.id }
+    req.body = {
+      ...(req.body ?? {}),
+      user_id: req.user.id,
+    }
   }
 
+  // Hapus identitas yang dikirim client.
   delete req.headers.authorization
   delete req.headers['x-user-id']
   delete req.headers['x-user-role']
+
+  // Teruskan identitas hasil verifikasi JWT.
   if (req.user) {
     req.headers['x-user-id'] = String(req.user.id)
     req.headers['x-user-role'] = req.user.role
@@ -160,30 +226,39 @@ app.use(async (req, res, next) => {
   return next()
 })
 
-for (const { path, target } of routes) {
-  app.use(createProxyMiddleware({
-      target,
-      changeOrigin: true,
-      pathFilter: path,
-      on: {
-        proxyReq: fixRequestBody,
-        error(error, req, res) {
-          console.error(`Proxy ${req.url} gagal: ${error.message}`)
-          if (res && !res.headersSent) {
-            res.status(502).json({ message: 'Service tujuan tidak dapat dihubungi' })
-          }
-        },
-      },
-    }))
+// Proxy untuk seluruh service.
+const proxyRoutes = {
+  '/products': 'product',
+  '/carts': 'cart',
+  '/reviews': 'review',
+  '/orders': 'order',
 }
 
+for (const [path, service] of Object.entries(proxyRoutes)) {
+  app.use(
+    serviceProxy({
+      path,
+      service,
+      forwardIdentity: fixRequestBody,
+    })
+  )
+}
+
+// Endpoint tidak ditemukan.
 app.use((req, res) => {
-  res.status(404).json({ message: 'Endpoint tidak ditemukan' })
+  res.status(404).json({
+    message: 'Endpoint tidak ditemukan',
+  })
 })
 
+// Penanganan error.
 app.use((error, req, res, next) => {
   if (res.headersSent) {
     return next(error)
+  }
+
+  if (sendFailure(res, error)) {
+    return
   }
 
   if (error.type === 'entity.parse.failed') {
@@ -195,6 +270,7 @@ app.use((error, req, res, next) => {
   console.error(error)
 
   const status = error.statusCode ?? 500
+
   res.status(status).json({
     message: status === 502
       ? error.message
@@ -202,11 +278,12 @@ app.use((error, req, res, next) => {
   })
 })
 
-app.listen(PORT, (error) => {
+// Menjalankan API Gateway.
+app.listen(config.port, (error) => {
   if (error) {
     console.error(`Gateway gagal berjalan: ${error.message}`)
     process.exit(1)
   }
 
-  console.log(`Gateway di http://localhost:${PORT}`)
+  console.log(`Gateway di http://localhost:${config.port}`)
 })

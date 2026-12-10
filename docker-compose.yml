@@ -9,11 +9,15 @@ services:
       PORT: 8080
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the shell environment}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
-      PRODUCT_URL: http://product-service:3000
+      PRODUCT_URL: http://chaos-product:3100
       CART_URL: http://cart-service:3001
-      REVIEW_URL: http://review-service:3002
+      REVIEW_URL: http://chaos-review:3102
       ORDER_URL: http://order-service:80
     depends_on:
+      chaos-product:
+        condition: service_started
+      chaos-review:
+        condition: service_started
       product-service:
         condition: service_healthy
       cart-service:
@@ -23,6 +27,28 @@ services:
       order-service:
         condition: service_started
 
+  chaos-product:
+    image: node:22-alpine
+    working_dir: /app
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./gateway/tools:/app
+    command: ["node", "chaos.js", "--target", "http://product-service:3000", "--port", "3100"]
+    depends_on:
+      product-service:
+        condition: service_healthy
+  chaos-review:
+    image: node:22-alpine
+    working_dir: /app
+    ports:
+      - "3102:3102"
+    volumes:
+      - ./gateway/tools:/app
+    command: ["node", "chaos.js", "--target", "http://review-service:3002", "--port", "3102"]
+    depends_on:
+      review-service:
+        condition: service_healthy
   review-service:
     build:
       context: ./review-service
@@ -151,7 +177,7 @@ services:
       retries: 5
       start_period: 30s
       timeout: 5s
-  
+
   order-db:
     image: mysql:8.0
     environment:
@@ -169,7 +195,6 @@ services:
       retries: 5
       start_period: 30s
       timeout: 5s
-
 
   order-service:
     build:
@@ -189,9 +214,6 @@ services:
       LOG_CHANNEL: stderr
       CART_SERVICE_URL: http://cart-service:3001
       PRODUCT_SERVICE_URL: http://product-service:3000
-
-
-
 
 volumes:
   review-db-data:
